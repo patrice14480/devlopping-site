@@ -1,0 +1,671 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>GestiBâton — Facturation & Pointage Bâtiment</title>
+<style>
+  :root{
+    --bleu:#2563eb; --bleu-fonce:#1e40af; --gris:#6b7280; --fond:#f4f6f9;
+    --carte:#ffffff; --bord:#e5e7eb; --vert:#16a34a; --rouge:#dc2626; --orange:#d97706;
+  }
+  *{box-sizing:border-box; margin:0; padding:0;}
+  body{font-family:'Segoe UI', Arial, sans-serif; background:var(--fond); color:#1f2937;}
+  header{background:linear-gradient(90deg,var(--bleu-fonce),var(--bleu)); color:#fff; padding:14px 22px; display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px;}
+  header h1{font-size:1.25rem;}
+  header .actions button{margin-left:8px;}
+  nav{display:flex; gap:4px; background:#fff; border-bottom:1px solid var(--bord); padding:0 16px; overflow-x:auto;}
+  nav button{border:none; background:none; padding:14px 18px; font-size:.95rem; cursor:pointer; color:var(--gris); border-bottom:3px solid transparent; white-space:nowrap;}
+  nav button.active{color:var(--bleu); border-bottom-color:var(--bleu); font-weight:600;}
+  main{max-width:1150px; margin:20px auto; padding:0 16px;}
+  .page{display:none;}
+  .page.active{display:block;}
+  .carte{background:var(--carte); border:1px solid var(--bord); border-radius:12px; padding:18px; margin-bottom:18px; box-shadow:0 2px 6px rgba(0,0,0,.05);}
+  .carte h2{font-size:1.05rem; margin-bottom:12px; color:var(--bleu-fonce);}
+  table{width:100%; border-collapse:collapse; font-size:.9rem;}
+  th,td{padding:8px 10px; border-bottom:1px solid var(--bord); text-align:left;}
+  th{background:#f9fafb; color:var(--gris); font-weight:600; text-transform:uppercase; font-size:.75rem;}
+  tr:hover td{background:#f8faff;}
+  input,select{padding:8px 10px; border:1px solid var(--bord); border-radius:8px; font-size:.9rem; font-family:inherit; width:100%;}
+  input:focus,select:focus{outline:2px solid var(--bleu); border-color:transparent;}
+  button.btn{background:var(--bleu); color:#fff; border:none; padding:9px 16px; border-radius:8px; cursor:pointer; font-size:.9rem; font-weight:600;}
+  button.btn:hover{background:var(--bleu-fonce);}
+  button.btn.vert{background:var(--vert);} button.btn.vert:hover{background:#15803d;}
+  button.btn.rouge{background:#fee2e2; color:var(--rouge);} button.btn.rouge:hover{background:#fecaca;}
+  button.btn.petit{padding:5px 10px; font-size:.8rem;}
+  .ligne-form{display:flex; gap:10px; flex-wrap:wrap; align-items:flex-end; margin-bottom:12px;}
+  .ligne-form label{display:block; font-size:.78rem; color:var(--gris); margin-bottom:4px; font-weight:600;}
+  .champ{flex:1; min-width:140px;}
+  .stats{display:grid; grid-template-columns:repeat(auto-fit,minmax(200px,1fr)); gap:14px; margin-bottom:18px;}
+  .stat{background:var(--carte); border:1px solid var(--bord); border-radius:12px; padding:16px;}
+  .stat .val{font-size:1.5rem; font-weight:700; color:var(--bleu-fonce);}
+  .stat .lib{font-size:.8rem; color:var(--gris); text-transform:uppercase;}
+  .barre{background:#e5e7eb; border-radius:6px; height:10px; overflow:hidden;}
+  .barre > div{background:var(--vert); height:100%;}
+  .badge{display:inline-block; padding:3px 10px; border-radius:999px; font-size:.75rem; font-weight:600;}
+  .badge.vert{background:#dcfce7; color:var(--vert);}
+  .badge.orange{background:#fef3c7; color:var(--orange);}
+  .badge.rouge{background:#fee2e2; color:var(--rouge);}
+  .vide{color:var(--gris); font-style:italic; padding:16px 0; text-align:center;}
+  .toast{position:fixed; bottom:20px; right:20px; background:#1f2937; color:#fff; padding:12px 20px; border-radius:10px; display:none; z-index:50;}
+  @media print{
+    header, nav, .sans-impression{display:none !important;}
+    body{background:#fff;}
+    .carte{border:none; box-shadow:none; padding:0;}
+    #facture-impression{display:block !important;}
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>🏗️ GestiBâton — Facturation Maçonnerie</h1>
+  <div class="actions">
+    <button class="btn petit" onclick="exporterDonnees()">💾 Sauvegarder</button>
+    <button class="btn petit" onclick="document.getElementById('import-fichier').click()">📂 Restaurer</button>
+    <button class="btn petit rouge" onclick="reinitialiser()">🗑️ Réinitialiser</button>
+    <input type="file" id="import-fichier" accept=".json" style="display:none" onchange="importerDonnees(event)">
+  </div>
+</header>
+
+<nav>
+  <button class="active" data-page="tableau" onclick="afficherPage('tableau')">📊 Tableau de bord</button>
+  <button data-page="chantiers" onclick="afficherPage('chantiers')">🏗️ Chantiers</button>
+  <button data-page="ouvriers" onclick="afficherPage('ouvriers')">👷 Ouvriers</button>
+  <button data-page="pointages" onclick="afficherPage('pointages')">🕐 Pointage</button>
+  <button data-page="avancement" onclick="afficherPage('avancement')">📈 Avancement</button>
+  <button data-page="factures" onclick="afficherPage('factures')">🧾 Factures</button>
+  <button data-page="parametres" onclick="afficherPage('parametres')">⚙️ Paramètres</button>
+</nav>
+
+<main>
+
+  <section id="page-tableau" class="page active">
+    <div class="stats" id="stats-globales"></div>
+    <div class="carte">
+      <h2>Chantiers en cours</h2>
+      <div id="tableau-chantiers-resume"></div>
+    </div>
+    <div class="carte">
+      <h2>Heures par ouvrier (mois en cours)</h2>
+      <div id="tableau-heures-ouvriers"></div>
+    </div>
+  </section>
+
+  <section id="page-chantiers" class="page">
+    <div class="carte sans-impression">
+      <h2>Nouveau chantier</h2>
+      <div class="ligne-form">
+        <div class="champ"><label>Nom du chantier *</label><input id="ch-nom" placeholder="Villa Martin — gros œuvre"></div>
+        <div class="champ"><label>Client</label><input id="ch-client" placeholder="M. Martin"></div>
+        <div class="champ"><label>Adresse</label><input id="ch-adresse" placeholder="12 rue des Fleurs"></div>
+        <div class="champ" style="max-width:170px"><label>Montant marché (€ HT)</label><input id="ch-montant" type="number" step="0.01" min="0" placeholder="50000"></div>
+        <button class="btn" onclick="ajouterChantier()">➕ Ajouter</button>
+      </div>
+    </div>
+    <div class="carte">
+      <h2>Liste des chantiers</h2>
+      <div id="table-chantiers"></div>
+    </div>
+  </section>
+
+  <section id="page-ouvriers" class="page">
+    <div class="carte sans-impression">
+      <h2>Nouvel ouvrier</h2>
+      <div class="ligne-form">
+        <div class="champ"><label>Nom et prénom *</label><input id="ou-nom" placeholder="Jean Dupont"></div>
+        <div class="champ"><label>Qualification</label><input id="ou-qualif" placeholder="Maçon, Manœuvre..."></div>
+        <div class="champ" style="max-width:170px"><label>Taux horaire (€/h)</label><input id="ou-taux" type="number" step="0.01" min="0" placeholder="18.50"></div>
+        <button class="btn" onclick="ajouterOuvrier()">➕ Ajouter</button>
+      </div>
+    </div>
+    <div class="carte">
+      <h2>Liste des ouvriers</h2>
+      <div id="table-ouvriers"></div>
+    </div>
+  </section>
+
+  <section id="page-pointages" class="page">
+    <div class="carte sans-impression">
+      <h2>Nouveau pointage</h2>
+      <div class="ligne-form">
+        <div class="champ" style="max-width:170px"><label>Date *</label><input id="pt-date" type="date"></div>
+        <div class="champ"><label>Ouvrier *</label><select id="pt-ouvrier"></select></div>
+        <div class="champ"><label>Chantier *</label><select id="pt-chantier"></select></div>
+        <div class="champ" style="max-width:120px"><label>Heures *</label><input id="pt-heures" type="number" step="0.25" min="0" max="24" placeholder="8"></div>
+        <button class="btn" onclick="ajouterPointage()">➕ Ajouter</button>
+      </div>
+    </div>
+    <div class="carte">
+      <h2>Pointages enregistrés</h2>
+      <div class="ligne-form">
+        <div class="champ" style="max-width:170px"><label>Filtrer par chantier</label><select id="pt-filtre-chantier" onchange="rendrePointages()"></select></div>
+        <div class="champ" style="max-width:170px"><label>Filtrer par ouvrier</label><select id="pt-filtre-ouvrier" onchange="rendrePointages()"></select></div>
+      </div>
+      <div id="table-pointages"></div>
+    </div>
+  </section>
+
+  <section id="page-avancement" class="page">
+    <div class="carte">
+      <h2>Avancement des chantiers</h2>
+      <p style="color:var(--gris); font-size:.85rem; margin-bottom:14px;">Mettez à jour le pourcentage d'avancement de chaque chantier. Cet avancement sert à établir les factures de situation (facturation au pourcentage du marché).</p>
+      <div id="table-avancement"></div>
+    </div>
+  </section>
+
+  <section id="page-factures" class="page">
+    <div class="carte sans-impression">
+      <h2>Nouvelle facture</h2>
+      <div class="ligne-form">
+        <div class="champ"><label>Chantier *</label><select id="fa-chantier" onchange="majOptionsFacture()"></select></div>
+        <div class="champ" style="max-width:210px">
+          <label>Mode de facturation *</label>
+          <select id="fa-mode" onchange="majOptionsFacture()">
+            <option value="pointage">Heures pointées</option>
+            <option value="avancement">Avancement (situation)</option>
+            <option value="forfait">Forfait libre</option>
+          </select>
+        </div>
+        <div class="champ" id="fa-zone-periode" style="max-width:170px"><label>Période du</label><input id="fa-debut" type="date"></div>
+        <div class="champ" id="fa-zone-periode2" style="max-width:170px"><label>Au</label><input id="fa-fin" type="date"></div>
+        <div class="champ" id="fa-zone-pct" style="max-width:170px; display:none"><label>Situation %</label><input id="fa-pct" type="number" min="0" max="100" step="0.1" placeholder="ex : 30"></div>
+        <div class="champ" id="fa-zone-montant" style="max-width:170px; display:none"><label>Montant HT (€)</label><input id="fa-montant" type="number" step="0.01" min="0" placeholder="0"></div>
+        <div class="champ" id="fa-zone-libelle" style="max-width:220px"><label>Libellé / remarque</label><input id="fa-libelle" placeholder="Situation n°1"></div>
+        <button class="btn vert" onclick="creerFacture()">🧾 Créer la facture</button>
+      </div>
+      <div id="fa-aperçu" style="font-size:.85rem; color:var(--gris);"></div>
+    </div>
+    <div class="carte">
+      <h2>Factures émises</h2>
+      <div id="table-factures"></div>
+    </div>
+    <div class="carte" id="facture-impression" style="display:none"></div>
+  </section>
+
+  <section id="page-parametres" class="page">
+    <div class="carte">
+      <h2>Paramètres de l'entreprise</h2>
+      <div class="ligne-form">
+        <div class="champ"><label>Nom de l'entreprise</label><input id="pr-nom" placeholder="Maçonnerie Dupont SARL"></div>
+        <div class="champ"><label>SIRET / SIREN</label><input id="pr-siret"></div>
+        <div class="champ"><label>Adresse</label><input id="pr-adresse"></div>
+        <div class="champ"><label>Téléphone</label><input id="pr-tel"></div>
+        <div class="champ"><label>Email</label><input id="pr-email"></div>
+        <div class="champ" style="max-width:130px"><label>TVA (%)</label><input id="pr-tva" type="number" step="0.1" min="0" value="20"></div>
+        <div class="champ" style="max-width:130px"><label>Prochaine facture n°</label><input id="pr-num" type="number" min="1" value="1"></div>
+      </div>
+      <button class="btn" onclick="enregistrerParametres()">💾 Enregistrer les paramètres</button>
+    </div>
+    <div class="carte">
+      <h2>Données</h2>
+      <p style="font-size:.85rem; color:var(--gris); margin-bottom:10px;">Les données sont enregistrées dans ce navigateur (stockage local). Utilisez « Sauvegarder » dans la barre du haut pour télécharger une copie de sécurité (fichier .json) et « Restaurer » pour la recharger.</p>
+      <div style="font-size:.85rem; color:var(--gris);" id="pr-stats"></div>
+    </div>
+  </section>
+
+</main>
+
+<div class="toast" id="toast"></div>
+
+<script>
+'use strict';
+
+const CLE = 'gestibaton-v1';
+const vide = () => ({ entreprise:{}, chantiers:[], ouvriers:[], pointages:[], factures:[], compteurFacture:1 });
+
+let etat = charger();
+let factureAffichee = null;
+
+function charger(){
+  try{
+    const brut = localStorage.getItem(CLE);
+    if(!brut) return vide();
+    const d = JSON.parse(brut);
+    return Object.assign(vide(), d);
+  }catch(e){ return vide(); }
+}
+function sauver(){ localStorage.setItem(CLE, JSON.stringify(etat)); }
+
+function toast(msg){
+  const t = document.getElementById('toast');
+  t.textContent = msg; t.style.display = 'block';
+  clearTimeout(t._h); t._h = setTimeout(()=> t.style.display='none', 2600);
+}
+
+function euro(n){ return new Intl.NumberFormat('fr-FR',{style:'currency',currency:'EUR'}).format(n||0); }
+function dateFr(iso){ if(!iso) return ''; const [a,m,j]=iso.split('-'); return `${j}/${m}/${a}`; }
+function esc(s){ return String(s??'').replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+function uid(){ return Date.now().toString(36) + Math.random().toString(36).slice(2,7); }
+
+function chantierParId(id){ return etat.chantiers.find(c=>c.id===id); }
+function ouvrierParId(id){ return etat.ouvriers.find(o=>o.id===id); }
+function nomChantier(id){ const c=chantierParId(id); return c?c.nom:'(chantier supprimé)'; }
+function nomOuvrier(id){ const o=ouvrierParId(id); return o?o.nom:'(ouvrier supprimé)'; }
+
+function heuresChantier(chantierId, debut, fin){
+  return etat.pointages
+    .filter(p=>p.chantierId===chantierId && (!debut||p.date>=debut) && (!fin||p.date<=fin))
+    .reduce((s,p)=>s+(p.heures||0),0);
+}
+function avancementFacture(chantierId){
+  return etat.factures
+    .filter(f=>f.chantierId===chantierId && f.mode==='avancement')
+    .reduce((s,f)=>s+(f.pct||0),0);
+}
+
+function afficherPage(nom){
+  document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('active', b.dataset.page===nom));
+  document.querySelectorAll('.page').forEach(p=>p.classList.remove('active'));
+  document.getElementById('page-'+nom).classList.add('active');
+  factureAffichee = null;
+  document.getElementById('facture-impression').style.display='none';
+  toutRendre();
+}
+
+function toutRendre(){
+  rendreStats(); rendreChantiers(); rendreOuvriers(); rendreSelects(); rendrePointages();
+  rendreAvancement(); rendreFactures(); majOptionsFacture(); rendreParametres();
+}
+
+function rendreStats(){
+  const mois = new Date().toISOString().slice(0,7);
+  const heuresMois = etat.pointages.filter(p=>(p.date||'').startsWith(mois)).reduce((s,p)=>s+(p.heures||0),0);
+  const totalFacture = etat.factures.reduce((s,f)=>s+(f.totalTTC||0),0);
+  const enCours = etat.chantiers.filter(c=>(c.avancement||0) < 100).length;
+  document.getElementById('stats-globales').innerHTML = `
+    <div class="stat"><div class="val">${etat.chantiers.length}</div><div class="lib">Chantiers (${enCours} en cours)</div></div>
+    <div class="stat"><div class="val">${etat.ouvriers.length}</div><div class="lib">Ouvriers</div></div>
+    <div class="stat"><div class="val">${heuresMois.toFixed(1)} h</div><div class="lib">Heures pointées ce mois</div></div>
+    <div class="stat"><div class="val">${euro(totalFacture)}</div><div class="lib">Total facturé TTC</div></div>`;
+  const rows = etat.chantiers.map(c=>{
+    const h = heuresChantier(c.id);
+    const pct = c.avancement||0;
+    const badge = pct>=100?'vert':(pct>=50?'orange':'rouge');
+    return `<tr><td>${esc(c.nom)}</td><td>${esc(c.client||'')}</td>
+      <td>${h.toFixed(1)} h</td>
+      <td style="min-width:140px"><div class="barre"><div style="width:${Math.min(pct,100)}%"></div></div> <small>${pct}%</small></td>
+      <td><span class="badge ${badge}">${pct>=100?'Terminé':'En cours'}</span></td></tr>`;
+  }).join('');
+  document.getElementById('tableau-chantiers-resume').innerHTML = etat.chantiers.length
+    ? `<table><tr><th>Chantier</th><th>Client</th><th>Heures</th><th>Avancement</th><th>État</th></tr>${rows}</table>`
+    : `<div class="vide">Aucun chantier. Créez-en un dans l'onglet Chantiers.</div>`;
+  const parOuvrier = {};
+  etat.pointages.filter(p=>(p.date||'').startsWith(mois)).forEach(p=>{
+    parOuvrier[p.ouvrierId] = (parOuvrier[p.ouvrierId]||0) + (p.heures||0);
+  });
+  const lignes = Object.entries(parOuvrier).sort((a,b)=>b[1]-a[1])
+    .map(([id,h])=>`<tr><td>${esc(nomOuvrier(id))}</td><td>${h.toFixed(2)} h</td></tr>`).join('');
+  document.getElementById('tableau-heures-ouvriers').innerHTML = lignes
+    ? `<table><tr><th>Ouvrier</th><th>Heures du mois</th></tr>${lignes}</table>`
+    : `<div class="vide">Aucun pointage ce mois-ci.</div>`;
+}
+
+function rendreChantiers(){
+  const rows = etat.chantiers.map(c=>`
+    <tr>
+      <td><strong>${esc(c.nom)}</strong></td><td>${esc(c.client||'')}</td><td>${esc(c.adresse||'')}</td>
+      <td>${euro(c.montantMarche)}</td><td>${c.avancement||0}%</td>
+      <td>${heuresChantier(c.id).toFixed(1)} h</td>
+      <td class="sans-impression">
+        <button class="btn petit rouge" onclick="supprimerChantier('${c.id}')">🗑️</button>
+      </td>
+    </tr>`).join('');
+  document.getElementById('table-chantiers').innerHTML = etat.chantiers.length
+    ? `<table><tr><th>Nom</th><th>Client</th><th>Adresse</th><th>Marché HT</th><th>Avancement</th><th>Heures</th><th></th></tr>${rows}</table>`
+    : `<div class="vide">Aucun chantier enregistré.</div>`;
+}
+
+function rendreOuvriers(){
+  const rows = etat.ouvriers.map(o=>`
+    <tr>
+      <td><strong>${esc(o.nom)}</strong></td><td>${esc(o.qualif||'')}</td><td>${euro(o.taux)}/h</td>
+      <td class="sans-impression"><button class="btn petit rouge" onclick="supprimerOuvrier('${o.id}')">🗑️</button></td>
+    </tr>`).join('');
+  document.getElementById('table-ouvriers').innerHTML = etat.ouvriers.length
+    ? `<table><tr><th>Nom</th><th>Qualification</th><th>Taux horaire</th><th></th></tr>${rows}</table>`
+    : `<div class="vide">Aucun ouvrier enregistré.</div>`;
+}
+
+function options(liste, valeur, libelle){
+  return liste.map(x=>`<option value="${x.id}" ${x.id===valeur?'selected':''}>${esc(libelle(x))}</option>`).join('');
+}
+
+function rendreSelects(){
+  const selO = document.getElementById('pt-ouvrier');
+  const selC = document.getElementById('pt-chantier');
+  const fC = document.getElementById('pt-filtre-chantier');
+  const fO = document.getElementById('pt-filtre-ouvrier');
+  selO.innerHTML = `<option value="">— Choisir —</option>` + options(etat.ouvriers, selO.value, o=>o.nom);
+  selC.innerHTML = `<option value="">— Choisir —</option>` + options(etat.chantiers, selC.value, c=>c.nom);
+  fO.innerHTML = `<option value="">Tous</option>` + options(etat.ouvriers, fO.value, o=>o.nom);
+  fC.innerHTML = `<option value="">Tous</option>` + options(etat.chantiers, fC.value, c=>c.nom);
+  document.getElementById('fa-chantier').innerHTML = `<option value="">— Choisir —</option>` +
+    options(etat.chantiers, document.getElementById('fa-chantier').value, c=>c.nom);
+}
+
+function rendrePointages(){
+  const fC = document.getElementById('pt-filtre-chantier').value;
+  const fO = document.getElementById('pt-filtre-ouvrier').value;
+  const liste = etat.pointages
+    .filter(p=>(!fC||p.chantierId===fC)&&(!fO||p.ouvrierId===fO))
+    .sort((a,b)=> b.date.localeCompare(a.date));
+  const rows = liste.map(p=>`
+    <tr>
+      <td>${dateFr(p.date)}</td><td>${esc(nomOuvrier(p.ouvrierId))}</td>
+      <td>${esc(nomChantier(p.chantierId))}</td><td>${(p.heures||0).toFixed(2)} h</td>
+      <td>${euro((ouvrierParId(p.ouvrierId)?.taux||0)*(p.heures||0))}</td>
+      <td class="sans-impression"><button class="btn petit rouge" onclick="supprimerPointage('${p.id}')">🗑️</button></td>
+    </tr>`).join('');
+  const total = liste.reduce((s,p)=>s+(p.heures||0),0);
+  document.getElementById('table-pointages').innerHTML = liste.length
+    ? `<table><tr><th>Date</th><th>Ouvrier</th><th>Chantier</th><th>Heures</th><th>Coût MO</th><th></th></tr>${rows}
+       <tr><td colspan="3"><strong>Total</strong></td><td><strong>${total.toFixed(2)} h</strong></td><td colspan="2"></td></tr></table>`
+    : `<div class="vide">Aucun pointage enregistré.</div>`;
+}
+
+function rendreAvancement(){
+  const rows = etat.chantiers.map(c=>{
+    const pct = c.avancement||0;
+    const fact = avancementFacture(c.id);
+    const reste = Math.max(0, pct - fact);
+    return `<tr>
+      <td><strong>${esc(c.nom)}</strong></td><td>${euro(c.montantMarche)}</td>
+      <td style="min-width:220px">
+        <input type="number" min="0" max="100" step="1" value="${pct}" onchange="definirAvancement('${c.id}', this.value)" style="width:90px"> %
+        <div class="barre" style="margin-top:6px"><div style="width:${Math.min(pct,100)}%"></div></div>
+      </td>
+      <td>${fact}%</td><td>${reste}%</td>
+    </tr>`;
+  }).join('');
+  document.getElementById('table-avancement').innerHTML = etat.chantiers.length
+    ? `<table><tr><th>Chantier</th><th>Marché HT</th><th>Avancement</th><th>Déjà facturé</th><th>Reste à facturer</th></tr>${rows}</table>`
+    : `<div class="vide">Aucun chantier. Créez-en un d'abord.</div>`;
+}
+
+function majOptionsFacture(){
+  const mode = document.getElementById('fa-mode').value;
+  document.getElementById('fa-zone-periode').style.display = mode==='pointage'?'':'none';
+  document.getElementById('fa-zone-periode2').style.display = mode==='pointage'?'':'none';
+  document.getElementById('fa-zone-pct').style.display = mode==='avancement'?'':'none';
+  document.getElementById('fa-zone-montant').style.display = mode==='forfait'?'':'none';
+  const id = document.getElementById('fa-chantier').value;
+  const c = chantierParId(id);
+  const zone = document.getElementById('fa-aperçu');
+  if(!c){ zone.textContent=''; return; }
+  if(mode==='pointage'){
+    const debut = document.getElementById('fa-debut').value;
+    const fin = document.getElementById('fa-fin').value;
+    const cout = etat.pointages
+      .filter(p=>p.chantierId===id && (!debut||p.date>=debut) && (!fin||p.date<=fin))
+      .reduce((s,p)=>s+(p.heures||0)*(ouvrierParId(p.ouvrierId)?.taux||0),0);
+    zone.textContent = `Aperçu : la facture reprendra les heures pointées sur « ${c.nom} »${debut?' du '+dateFr(debut):''}${fin?' au '+dateFr(fin):''}, valorisées au taux horaire de chaque ouvrier — environ ${euro(cout)} HT.`;
+  }else if(mode==='avancement'){
+    const pct = parseFloat(document.getElementById('fa-pct').value)||0;
+    const deja = avancementFacture(id);
+    const base = (c.montantMarche||0) * pct/100;
+    zone.textContent = `Aperçu : situation à ${pct}% du marché (${euro(c.montantMarche)} HT) → ${euro(base)} HT. Déjà facturé en situations : ${deja}%.`;
+  }else{
+    zone.textContent = `Aperçu : facture au montant libre sur le chantier « ${c.nom} ».`;
+  }
+}
+
+function creerFacture(){
+  const id = document.getElementById('fa-chantier').value;
+  const mode = document.getElementById('fa-mode').value;
+  const libelle = document.getElementById('fa-libelle').value.trim();
+  if(!id){ toast('Choisissez un chantier.'); return; }
+  const c = chantierParId(id);
+  const tva = parseFloat(etat.entreprise.tva ?? 20);
+  let lignes = [], details = {}, totalHT = 0;
+
+  if(mode==='pointage'){
+    const debut = document.getElementById('fa-debut').value;
+    const fin = document.getElementById('fa-fin').value;
+    const pts = etat.pointages.filter(p=>p.chantierId===id && (!debut||p.date>=debut) && (!fin||p.date<=fin));
+    if(!pts.length){ toast('Aucun pointage sur cette période.'); return; }
+    const parOuvrier = {};
+    pts.forEach(p=>{ parOuvrier[p.ouvrierId] = (parOuvrier[p.ouvrierId]||0)+(p.heures||0); });
+    Object.entries(parOuvrier).forEach(([oid,h])=>{
+      const o = ouvrierParId(oid);
+      const taux = o?.taux||0;
+      lignes.push({ texte:`Main d'œuvre — ${o?o.nom:'Ouvrier'}${o&&o.qualif?' ('+o.qualif+')':''} — ${h.toFixed(2)} h à ${euro(taux)}/h`, qte:h, pu:taux, total:h*taux });
+    });
+    details = { debut, fin, nbPointages:pts.length };
+    totalHT = lignes.reduce((s,l)=>s+l.total,0);
+  }
+  else if(mode==='avancement'){
+    const pct = parseFloat(document.getElementById('fa-pct').value);
+    if(!(pct>0) || pct>100){ toast('Indiquez un pourcentage entre 0 et 100.'); return; }
+    totalHT = (c.montantMarche||0) * pct/100;
+    lignes.push({ texte:`Situation de travaux — ${pct}% du marché (${euro(c.montantMarche)} HT)${libelle?' — '+libelle:''}`, qte:1, pu:totalHT, total:totalHT });
+    details = { pct };
+  }
+  else{
+    totalHT = parseFloat(document.getElementById('fa-montant').value)||0;
+    if(totalHT<=0){ toast('Indiquez un montant HT.'); return; }
+    lignes.push({ texte:libelle||`Prestation — ${c.nom}`, qte:1, pu:totalHT, total:totalHT });
+    details = {};
+  }
+
+  const num = etat.compteurFacture || 1;
+  const f = {
+    id: uid(), numero: `F-${new Date().getFullYear()}-${String(num).padStart(4,'0')}`,
+    date: new Date().toISOString().slice(0,10),
+    chantierId: id, mode, libelle, lignes, totalHT,
+    totalTVA: totalHT * tva/100, totalTTC: totalHT * (1+tva/100), details,
+    client: c.client||'', chantierNom: c.nom
+  };
+  etat.factures.push(f);
+  etat.compteurFacture = num + 1;
+  sauver();
+  toast(`Facture ${f.numero} créée (${euro(f.totalTTC)} TTC).`);
+  document.getElementById('fa-pct').value=''; document.getElementById('fa-montant').value=''; document.getElementById('fa-libelle').value='';
+  afficherFacture(f.id);
+  toutRendre();
+}
+
+function rendreFactures(){
+  const rows = etat.factures.slice().reverse().map(f=>{
+    const mode = {pointage:'Heures', avancement:'Situation', forfait:'Forfait'}[f.mode]||f.mode;
+    return `<tr>
+      <td><strong>${esc(f.numero)}</strong></td><td>${dateFr(f.date)}</td>
+      <td>${esc(f.chantierNom)}</td><td>${mode}</td>
+      <td>${euro(f.totalHT)}</td><td>${euro(f.totalTTC)}</td>
+      <td class="sans-impression">
+        <button class="btn petit" onclick="afficherFacture('${f.id}')">👁️ Voir</button>
+        <button class="btn petit rouge" onclick="supprimerFacture('${f.id}')">🗑️</button>
+      </td></tr>`;
+  }).join('');
+  document.getElementById('table-factures').innerHTML = etat.factures.length
+    ? `<table><tr><th>N°</th><th>Date</th><th>Chantier</th><th>Mode</th><th>Total HT</th><th>Total TTC</th><th></th></tr>${rows}</table>`
+    : `<div class="vide">Aucune facture émise.</div>`;
+}
+
+function afficherFacture(id){
+  const f = etat.factures.find(x=>x.id===id);
+  if(!f) return;
+  const e = etat.entreprise;
+  const c = chantierParId(f.chantierId);
+  factureAffichee = id;
+  const zone = document.getElementById('facture-impression');
+  zone.innerHTML = `
+    <div class="sans-impression" style="margin-bottom:14px">
+      <button class="btn" onclick="window.print()">🖨️ Imprimer / PDF</button>
+      <button class="btn petit" onclick="fermerFacture()">✖ Fermer</button>
+    </div>
+    <div style="display:flex; justify-content:space-between; flex-wrap:wrap; gap:20px; margin-bottom:24px;">
+      <div>
+        <h2 style="color:var(--bleu-fonce)">${esc(e.nom||'Mon entreprise')}</h2>
+        <div style="font-size:.85rem; line-height:1.5">
+          ${esc(e.adresse||'')}<br>
+          ${e.siret?'SIRET : '+esc(e.siret)+'<br>':''}
+          ${e.tel?esc(e.tel)+'<br>':''}
+          ${e.email?esc(e.email):''}
+        </div>
+      </div>
+      <div style="text-align:right">
+        <h2>FACTURE ${esc(f.numero)}</h2>
+        <div style="font-size:.85rem">Date : ${dateFr(f.date)}</div>
+        ${f.details&&f.details.debut?`<div style="font-size:.85rem">Période : ${dateFr(f.details.debut)} au ${dateFr(f.details.fin)}</div>`:''}
+        ${f.details&&f.details.pct!=null?`<div style="font-size:.85rem">Situation : ${f.details.pct}%</div>`:''}
+      </div>
+    </div>
+    <div style="margin-bottom:18px">
+      <strong>Client :</strong> ${esc(f.client||'—')}<br>
+      <strong>Chantier :</strong> ${esc(f.chantierNom)}${c&&c.adresse?' — '+esc(c.adresse):''}
+    </div>
+    <table>
+      <tr><th>Désignation</th><th>Qté</th><th>P.U. HT</th><th>Total HT</th></tr>
+      ${f.lignes.map(l=>`<tr><td>${esc(l.texte)}</td><td>${l.qte}</td><td>${euro(l.pu)}</td><td>${euro(l.total)}</td></tr>`).join('')}
+    </table>
+    <div style="margin-top:14px; text-align:right; font-size:.95rem; line-height:1.7">
+      Total HT : ${euro(f.totalHT)}<br>
+      TVA ${e.tva??20}% : ${euro(f.totalTVA)}<br>
+      <strong style="font-size:1.15rem; color:var(--bleu-fonce)">Total TTC : ${euro(f.totalTTC)}</strong>
+    </div>
+    ${f.libelle?`<p style="margin-top:14px; font-size:.85rem; color:var(--gris)">Remarque : ${esc(f.libelle)}</p>`:''}`;
+  zone.style.display='block';
+  zone.scrollIntoView({behavior:'smooth'});
+}
+
+function fermerFacture(){
+  factureAffichee = null;
+  document.getElementById('facture-impression').style.display='none';
+}
+
+function rendreParametres(){
+  const e = etat.entreprise;
+  document.getElementById('pr-nom').value = e.nom||'';
+  document.getElementById('pr-siret').value = e.siret||'';
+  document.getElementById('pr-adresse').value = e.adresse||'';
+  document.getElementById('pr-tel').value = e.tel||'';
+  document.getElementById('pr-email').value = e.email||'';
+  document.getElementById('pr-tva').value = e.tva??20;
+  document.getElementById('pr-num').value = etat.compteurFacture||1;
+  document.getElementById('pr-stats').textContent =
+    `${etat.chantiers.length} chantiers · ${etat.ouvriers.length} ouvriers · ${etat.pointages.length} pointages · ${etat.factures.length} factures`;
+}
+
+function ajouterChantier(){
+  const nom = document.getElementById('ch-nom').value.trim();
+  if(!nom){ toast('Le nom du chantier est obligatoire.'); return; }
+  etat.chantiers.push({
+    id:uid(), nom,
+    client:document.getElementById('ch-client').value.trim(),
+    adresse:document.getElementById('ch-adresse').value.trim(),
+    montantMarche:parseFloat(document.getElementById('ch-montant').value)||0,
+    avancement:0
+  });
+  sauver(); toast('Chantier ajouté.');
+  ['ch-nom','ch-client','ch-adresse','ch-montant'].forEach(id=>document.getElementById(id).value='');
+  toutRendre();
+}
+function supprimerChantier(id){
+  if(!confirm('Supprimer ce chantier ? Ses pointages et factures associés seront aussi supprimés.')) return;
+  etat.chantiers = etat.chantiers.filter(c=>c.id!==id);
+  etat.pointages = etat.pointages.filter(p=>p.chantierId!==id);
+  etat.factures = etat.factures.filter(f=>f.chantierId!==id);
+  sauver(); toutRendre();
+}
+
+function ajouterOuvrier(){
+  const nom = document.getElementById('ou-nom').value.trim();
+  if(!nom){ toast('Le nom de l\'ouvrier est obligatoire.'); return; }
+  etat.ouvriers.push({
+    id:uid(), nom,
+    qualif:document.getElementById('ou-qualif').value.trim(),
+    taux:parseFloat(document.getElementById('ou-taux').value)||0
+  });
+  sauver(); toast('Ouvrier ajouté.');
+  ['ou-nom','ou-qualif','ou-taux'].forEach(id=>document.getElementById(id).value='');
+  toutRendre();
+}
+function supprimerOuvrier(id){
+  if(!confirm('Supprimer cet ouvrier ? Ses pointages seront conservés mais affichés comme supprimés.')) return;
+  etat.ouvriers = etat.ouvriers.filter(o=>o.id!==id);
+  sauver(); toutRendre();
+}
+
+function ajouterPointage(){
+  const date = document.getElementById('pt-date').value;
+  const ouvrierId = document.getElementById('pt-ouvrier').value;
+  const chantierId = document.getElementById('pt-chantier').value;
+  const heures = parseFloat(document.getElementById('pt-heures').value);
+  if(!date||!ouvrierId||!chantierId||!(heures>0)){ toast('Renseignez date, ouvrier, chantier et heures.'); return; }
+  etat.pointages.push({ id:uid(), date, ouvrierId, chantierId, heures });
+  sauver(); toast('Pointage enregistré.');
+  document.getElementById('pt-heures').value='';
+  toutRendre();
+}
+function supprimerPointage(id){
+  etat.pointages = etat.pointages.filter(p=>p.id!==id);
+  sauver(); toutRendre();
+}
+
+function definirAvancement(id, val){
+  const c = chantierParId(id);
+  if(!c) return;
+  c.avancement = Math.max(0, Math.min(100, parseFloat(val)||0));
+  sauver(); toutRendre();
+}
+
+function supprimerFacture(id){
+  if(!confirm('Supprimer cette facture ? Le numéro ne sera pas réutilisé.')) return;
+  etat.factures = etat.factures.filter(f=>f.id!==id);
+  if(factureAffichee===id) fermerFacture();
+  sauver(); toutRendre();
+}
+
+function enregistrerParametres(){
+  etat.entreprise = {
+    nom:document.getElementById('pr-nom').value.trim(),
+    siret:document.getElementById('pr-siret').value.trim(),
+    adresse:document.getElementById('pr-adresse').value.trim(),
+    tel:document.getElementById('pr-tel').value.trim(),
+    email:document.getElementById('pr-email').value.trim(),
+    tva:parseFloat(document.getElementById('pr-tva').value)
+  };
+  etat.compteurFacture = parseInt(document.getElementById('pr-num').value)||1;
+  sauver(); toast('Paramètres enregistrés.');
+  toutRendre();
+}
+
+function exporterDonnees(){
+  const blob = new Blob([JSON.stringify(etat,null,2)], {type:'application/json'});
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `sauvegarde-gestibaton-${new Date().toISOString().slice(0,10)}.json`;
+  a.click();
+  URL.revokeObjectURL(a.href);
+}
+
+function importerDonnees(ev){
+  const fichier = ev.target.files[0];
+  if(!fichier) return;
+  const lecteur = new FileReader();
+  lecteur.onload = () => {
+    try{
+      const d = JSON.parse(lecteur.result);
+      etat = Object.assign(vide(), d);
+      sauver(); toutRendre(); toast('Données restaurées.');
+    }catch(e){ toast('Fichier invalide.'); }
+  };
+  lecteur.readAsText(fichier);
+  ev.target.value='';
+}
+
+function reinitialiser(){
+  if(!confirm('Effacer TOUTES les données (chantiers, ouvriers, pointages, factures) ? Cette action est irréversible.')) return;
+  etat = vide();
+  localStorage.removeItem(CLE);
+  toutRendre(); toast('Données réinitialisées.');
+}
+
+document.getElementById('pt-date').value = new Date().toISOString().slice(0,10);
+document.getElementById('fa-debut').value = new Date().toISOString().slice(0,8)+'01';
+document.getElementById('fa-fin').value = new Date().toISOString().slice(0,10);
+toutRendre();
+</script>
+</body>
+</html>
